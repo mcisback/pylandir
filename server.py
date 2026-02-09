@@ -17,9 +17,10 @@ SERVE_DIRECTORY = None
 MAX_CONTENT_LENGTH = 16 * 1024 * 1024 * 1024  # 16GB max file size
 
 # Get the directory where this script is located for templates
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# Use Path.resolve() to get the absolute path even when run from a different directory
+SCRIPT_DIR = Path(__file__).resolve().parent
 
-app = Flask(__name__, template_folder=os.path.join(SCRIPT_DIR, 'templates'))
+app = Flask(__name__, template_folder=str(SCRIPT_DIR / 'templates'))
 
 
 def get_file_icon(filename):
