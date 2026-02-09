@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Server - {{ current_path }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'macos-bg': '#1e1e1e',
+                        'macos-sidebar': '#2d2d2d',
+                        'macos-hover': '#3a3a3a',
+                        'macos-selected': '#0058d0',
+                        'macos-border': '#3d3d3d',
+                        'macos-text': '#ffffff',
+                        'macos-text-secondary': '#8e8e93',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@400;500;600&display=swap');
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        .file-item:hover {
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+        
+        .file-item.selected {
+            background-color: #0058d0;
+        }
+        
+        .drop-zone.drag-over {
+            background-color: rgba(0, 88, 208, 0.1);
+            border-color: #0058d0;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        
+        .upload-progress {
+            transition: width 0.3s ease;
+        }
+        
+        .toast {
+            animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+    </style>
+</head>
+<body class="bg-macos-bg text-macos-text min-h-screen">
+    <!-- Window Title Bar -->
+    <div class="sticky top-0 z-50 bg-macos-sidebar/95 backdrop-blur-xl border-b border-macos-border">
+        <div class="flex items-center justify-between px-4 py-3">
+            <div class="flex items-center space-x-3">
+                <!-- Traffic Lights -->
+                <div class="flex space-x-2">
+                    <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                </div>
+                <!-- Breadcrumb -->
+                <div class="flex items-center space-x-2 ml-4">
+                    <svg class="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                    </svg>
+                    <span class="text-sm font-medium">{{ current_path }}</span>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <!-- Upload Button -->
+                <label class="cursor-pointer flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span class="text-sm font-medium">Upload</span>
+                    <input type="file" multiple class="hidden" id="fileInput" onchange="uploadFiles(this.files)">
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div id="dropZone" class="drop-zone min-h-[calc(100vh-60px)] p-6 border-2 border-transparent transition-all">
+        <!-- File Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-4">
+            {% if parent_path is not none %}
+            <!-- Parent Directory -->
+            <a href="/?path={{ parent_path }}" class="file-item group flex flex-col items-center p-4 rounded-xl transition-all cursor-pointer">
+                <div class="w-16 h-16 flex items-center justify-center mb-2">
+                    <svg class="w-14 h-14 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1H8a3 3 0 00-3 3v1.5a1.5 1.5 0 01-3 0V6z" clip-rule="evenodd"/>
+                        <path d="M6 12a2 2 0 012-2h8a2 2 0 012 2v2a2 2 0 01-2 2H2h2a2 2 0 002-2v-2z"/>
+                    </svg>
+                </div>
+                <span class="text-xs text-center truncate w-full text-macos-text-secondary group-hover:text-white">..</span>
+            </a>
+            {% endif %}
+            
+            {% for item in items %}
+            {% if item.is_dir %}
+            <!-- Directory -->
+            <a href="/?path={{ item.rel_path }}" class="file-item group flex flex-col items-center p-4 rounded-xl transition-all cursor-pointer">
+                <div class="w-16 h-16 flex items-center justify-center mb-2">
+                    <svg class="w-14 h-14 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                    </svg>
+                </div>
+                <span class="text-xs text-center truncate w-full group-hover:text-white" title="{{ item.name }}">{{ item.name }}</span>
+                <span class="text-xs text-macos-text-secondary">{{ item.item_count }} items</span>
+            </a>
+            {% else %}
+            <!-- File -->
+            <a href="/download?path={{ item.rel_path }}" class="file-item group flex flex-col items-center p-4 rounded-xl transition-all cursor-pointer">
+                <div class="w-16 h-16 flex items-center justify-center mb-2">
+                    {% if item.icon == 'image' %}
+                    <svg class="w-12 h-12 text-pink-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clip-rule="evenodd"/>
+                    </svg>
+                    {% elif item.icon == 'video' %}
+                    <svg class="w-12 h-12 text-purple-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z"/>
+                    </svg>
+                    {% elif item.icon == 'audio' %}
+                    <svg class="w-12 h-12 text-red-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M18 3a1 1 0 00-1.196-.98l-10 2A1 1 0 006 5v9.114A4.369 4.369 0 005 14c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V7.82l8-1.6v5.894A4.37 4.37 0 0015 12c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V3z"/>
+                    </svg>
+                    {% elif item.icon == 'document' %}
+                    <svg class="w-12 h-12 text-blue-300" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"/>
+                    </svg>
+                    {% elif item.icon == 'code' %}
+                    <svg class="w-12 h-12 text-green-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clip-rule="evenodd"/>
+                    </svg>
+                    {% elif item.icon == 'archive' %}
+                    <svg class="w-12 h-12 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/>
+                        <path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/>
+                    </svg>
+                    {% else %}
+                    <svg class="w-12 h-12 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"/>
+                    </svg>
+                    {% endif %}
+                </div>
+                <span class="text-xs text-center truncate w-full group-hover:text-white" title="{{ item.name }}">{{ item.name }}</span>
+                <span class="text-xs text-macos-text-secondary">{{ item.size }}</span>
+            </a>
+            {% endif %}
+            {% endfor %}
+        </div>
+        
+        {% if not items and parent_path is none %}
+        <!-- Empty State -->
+        <div class="flex flex-col items-center justify-center h-[60vh] text-macos-text-secondary">
+            <svg class="w-24 h-24 mb-4 opacity-50" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+            </svg>
+            <p class="text-lg">This folder is empty</p>
+            <p class="text-sm mt-2">Drag and drop files here to upload</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Upload Overlay -->
+    <div id="uploadOverlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden z-50 flex items-center justify-center">
+        <div class="bg-macos-sidebar rounded-2xl p-8 max-w-md w-full mx-4 border border-macos-border">
+            <div class="flex items-center justify-center mb-4">
+                <svg class="w-16 h-16 text-blue-400 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+            </div>
+            <h3 class="text-xl font-semibold text-center mb-2">Uploading Files</h3>
+            <p id="uploadStatus" class="text-sm text-macos-text-secondary text-center mb-4">Preparing...</p>
+            <div class="w-full bg-macos-bg rounded-full h-2 overflow-hidden">
+                <div id="uploadProgress" class="upload-progress bg-blue-500 h-full rounded-full" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col space-y-2"></div>
+
+    <!-- Drag Overlay -->
+    <div id="dragOverlay" class="fixed inset-0 bg-blue-500/10 backdrop-blur-sm hidden z-40 pointer-events-none">
+        <div class="flex items-center justify-center h-full">
+            <div class="bg-macos-sidebar/95 rounded-2xl p-8 border-2 border-dashed border-blue-400">
+                <div class="flex flex-col items-center">
+                    <svg class="w-16 h-16 text-blue-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                    </svg>
+                    <p class="text-xl font-medium">Drop files to upload</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const currentPath = '{{ current_rel_path }}';
+        
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-green-600' : 'bg-red-600';
+            toast.className = `toast ${bgColor} text-white px-4 py-3 rounded-lg shadow-lg flex items-center space-x-2`;
+            toast.innerHTML = `
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                    ${type === 'success' 
+                        ? '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>'
+                        : '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>'
+                    }
+                </svg>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        async function uploadFiles(files) {
+            if (files.length === 0) return;
+            
+            const overlay = document.getElementById('uploadOverlay');
+            const progress = document.getElementById('uploadProgress');
+            const status = document.getElementById('uploadStatus');
+            
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            
+            let uploaded = 0;
+            const total = files.length;
+            
+            for (const file of files) {
+                status.textContent = `Uploading ${file.name} (${uploaded + 1}/${total})`;
+                
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('path', currentPath);
+                
+                try {
+                    const response = await fetch('/upload', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    if (response.ok) {
+                        uploaded++;
+                        progress.style.width = `${(uploaded / total) * 100}%`;
+                    } else {
+                        const error = await response.json();
+                        showToast(`Failed to upload ${file.name}: ${error.error}`, 'error');
+                    }
+                } catch (e) {
+                    showToast(`Failed to upload ${file.name}`, 'error');
+                }
+            }
+            
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            progress.style.width = '0%';
+            
+            if (uploaded > 0) {
+                showToast(`Successfully uploaded ${uploaded} file${uploaded > 1 ? 's' : ''}`);
+                setTimeout(() => location.reload(), 500);
+            }
+        }
+
+        // Drag and drop handling
+        const dropZone = document.getElementById('dropZone');
+        const dragOverlay = document.getElementById('dragOverlay');
+        let dragCounter = 0;
+
+        document.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            dragOverlay.classList.remove('hidden');
+        });
+
+        document.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter === 0) {
+                dragOverlay.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dragOverlay.classList.add('hidden');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                uploadFiles(files);
+            }
+        });
+
+        // Reset file input after selection
+        document.getElementById('fileInput').addEventListener('click', function() {
+            this.value = '';
+        });
+    </script>
+</body>
+</html>
