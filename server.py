@@ -158,6 +158,31 @@ def download():
     return send_file(full_path, as_attachment=True)
 
 
+@app.route('/preview')
+def preview():
+    """Serve image files for preview."""
+    rel_path = request.args.get('path', '')
+    if not rel_path:
+        abort(400)
+    
+    full_path = os.path.normpath(os.path.join(SERVE_DIRECTORY, rel_path))
+    
+    # Security check
+    if not full_path.startswith(os.path.normpath(SERVE_DIRECTORY)):
+        abort(403)
+    
+    if not os.path.isfile(full_path):
+        abort(404)
+    
+    # Verify it's an image file
+    ext = Path(full_path).suffix.lower()
+    image_exts = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.svg', '.webp', '.ico', '.tiff'}
+    if ext not in image_exts:
+        abort(400)
+    
+    return send_file(full_path)
+
+
 @app.route('/upload', methods=['POST'])
 def upload():
     """Handle file uploads."""
